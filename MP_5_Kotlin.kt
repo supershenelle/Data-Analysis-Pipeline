@@ -45,19 +45,7 @@ fun formatCsvNumber(value: Double): String
  */
 fun readFile(showSummary: Boolean = false)
 {
-    val file = File("bank_transactions.csv")
-    if (!file.exists())
-    {
-        if (showSummary)
-        {
-            println("\nError: bank_transactions.csv does not exist.")
-        }
-        transactionList.clear()
-        fileLoaded = false
-        return
-    }
-
-    val lines = file.readLines().drop(1)
+    val lines = File("bank_transactions.csv").readLines().drop(1) // lines[0]...
     transactionList.clear()
 
     var invalid = 0
@@ -188,16 +176,7 @@ fun register()
         val timeFormatted = time.format(timeFormat)
 
         val row = "$name,$number,$dateFormatted,$timeFormatted,PHP,$deposit,deposit,$deposit"
-        val file = File("bank_transactions.csv")
-        if (!file.exists() || file.length() == 0L)
-        {
-            file.writeText("account_name,account_number,date,time,currency,amount,type,current_balance\n")
-        }
-        else if (!file.readText().endsWith("\n"))
-        {
-            file.appendText("\n")
-        }
-        file.appendText("$row\n")
+        File("bank_transactions.csv").appendText("$row\n")
 
         val t = transactions(name, number, date, time, "PHP", deposit, "deposit", deposit)
         transactionList.add(t)
@@ -455,20 +434,15 @@ fun currencyExchange()
         println("[6] Chinese Yuan Renminbi (CNY)")
 
         print("\nSource Currency: ")
-        val sourceCurrency = readln().trim().toIntOrNull()
-        if (sourceCurrency == null || sourceCurrency !in 1..6)
+        val sourceCurrency = readln().toInt()
+        if (sourceCurrency !in 1..6)
         {
             println("Error: Invalid source currency.")
             continue
         }
 
         print("Source Amount: ")
-        val sourceAmount = readln().trim().toDoubleOrNull()
-        if (sourceAmount == null || !sourceAmount.isFinite() || sourceAmount <= 0)
-        {
-            println("Error: Source amount must be a number greater than zero.")
-            continue
-        }
+        val sourceAmount = readln().toDouble()
 
         println("\nExchanged Currency Options:")
         println("[1] Philippine Peso (PHP)")
@@ -479,8 +453,8 @@ fun currencyExchange()
         println("[6] Chinese Yuan Renminbi (CNY)")
 
         print("\nExchange Currency: ")
-        val exchangeCurrency = readln().trim().toIntOrNull()
-        if (exchangeCurrency == null || exchangeCurrency !in 1..6)
+        val exchangeCurrency = readln().toInt()
+        if (exchangeCurrency !in 1..6)
         {
             println("Error: Invalid exchange currency.")
             continue
@@ -537,7 +511,7 @@ fun recordExchange()
         println("[3] Japanese Yen (JPY)")
         println("[4] British Pound Sterling (GBP)")
         println("[5] Euro (EUR)")
-        println("[6] Chinese Yuan Renminbi (CNY)\n")
+        println("[6] Chinese Yuan Renminni (CNY)\n")
 
         print("Select Currency: ")
         val choice = readln().trim().toIntOrNull()
@@ -686,23 +660,21 @@ fun report1()
         val name = accountTransactions.first().name
         val opened = accountTransactions.minOf { it.date }
         val age = java.time.temporal.ChronoUnit.DAYS.between(opened, LocalDate.now())
-        val latestTransaction = accountTransactions.maxWithOrNull(
-            compareBy<transactions> { it.date }.thenBy { it.time }
-        )
         var currentBalance = 0.0
-        val finalCurrentBalance = latestTransaction?.balance ?: 0.0
+        var finalCurrentBalance = 0.0
         var tier = "None"
 
         var totalBalance = 0.0
         for (day in 1..daysInMonth)
         {
             val dayEnd = date.withDayOfMonth(day)
-            val balanceOnDay = accountTransactions
-                .filter { it.date.isBefore(dayEnd) || it.date.isEqual(dayEnd) }
-                .maxWithOrNull(compareBy<transactions> { it.date }.thenBy { it.time })
-            if (balanceOnDay != null)
+            for (transaction in accountTransactions)
             {
-                currentBalance = balanceOnDay.balance
+                if (transaction.date.isBefore(dayEnd))
+                {
+                    currentBalance = transaction.balance
+                    finalCurrentBalance = currentBalance
+                }
             }
             totalBalance += currentBalance
         }
@@ -929,8 +901,9 @@ fun report4()
         var totalWithdrawals: Double = 0.0
     )
 
-    val monthEntries = mutableMapOf<Pair<Int, Int>, monthEntry>()
+    val months = mutableListOf<monthEntry>()
 
+    // add every transaction to its month's entry parang ung sa report3, pero ung sa report4 is per month lang
     for (t in transactionList)
     {
         if (t.currency != "PHP")
@@ -940,7 +913,15 @@ fun report4()
 
         val year = t.date.year
         val month = t.date.monthValue
-        val entry = monthEntries.getOrPut(Pair(year, month)) { monthEntry(year, month) }
+
+        // first transaction of a new month: start a new entry
+        if (months.isEmpty() || months.last().year != year || months.last().month != month)
+        {
+            months.add(monthEntry(year, month))
+        }
+
+        // the current month's entry is always the last one in the list
+        val entry = months.last()
 
         if (t.type == "deposit")
         {
@@ -953,8 +934,6 @@ fun report4()
             entry.totalWithdrawals = entry.totalWithdrawals + t.amount
         }
     }
-
-    val months = monthEntries.values.sortedWith(compareBy({ it.year }, { it.month }))
     
     for (entry in months)
     {
